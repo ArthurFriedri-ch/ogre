@@ -1777,4 +1777,11 @@ namespace Ogre {
             mExtensionList.insert(str);
         }
     }
+    
+    ParticleGpuUpdater* GL3PlusRenderSystem::createParticleGpuUpdater(ParticleSystem* sys)
+    {
+        if (!mCapabilities->hasCapability(RSC_COMPUTE_PROGRAM))
+            return nullptr;
+        return OGRE_NEW GL3PlusParticleGpuUpdater(this, sys);
+    }
 }

@@ -34,6 +34,7 @@ THE SOFTWARE.
 #include "OgreStringInterface.h"
 #include "OgreMovableObject.h"
 #include "OgreResourceGroupManager.h"
+#include "OgreParticleGpuUpdater.h"
 #include "OgreHeaderPrefix.h"
 
 
@@ -529,6 +530,8 @@ namespace Ogre {
         */
         bool getEmitting() const;
 
+        void ParticleSystem::configureGpuUpdater();
+
         /// Override to return specific type flag
         uint32 getTypeFlags(void) const override;
     private:
@@ -537,6 +540,9 @@ namespace Ogre {
         bool mBoundsAutoUpdate;
         Real mBoundsUpdateTime;
         Real mUpdateRemainTime;
+        bool                 mGpuSimulation = false;
+        ParticleGpuUpdater*  mGpuUpdater    = nullptr;
+        uint32               mFrameSeed     = 0;
 
         /// Name of the resource group to use to load materials
         String mResourceGroupName;
@@ -765,6 +771,14 @@ namespace Ogre {
                 they are rebuild in the regular process flow.
         */
         void _notifyReorganiseEmittedEmitterData (void);
+
+        /** Gather per-emitter emission counts + GPU params for one step.
+            Returns false-equivalent (empty) if nothing to emit; sets mGpuSimulation=false on unsupported emitters.
+        */
+        std::vector<EmitterGpuData> collectEmissionCounts(Real dt);
+
+        /// Decide at configure time whether the GPU path is usable
+        bool canSimulateOnGpu() const;
     };
     /** @} */
     /** @} */

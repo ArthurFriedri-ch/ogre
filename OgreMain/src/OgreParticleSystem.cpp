@@ -463,6 +463,26 @@ namespace Ogre {
 
         Real iterationInterval = mIterationIntervalSet ? 
             mIterationInterval : msDefaultIterationInterval;
+        if (mGpuSimulation)   // new path
+        {
+            auto step = [&](Real dt) {
+                GpuUpdateParams p;
+                p.dt = dt;
+                p.seed = mFrameSeed++;
+                p.emitCounts = collectEmissionCounts(dt);   // see below
+                mGpuUpdater->dispatch(p);
+            };
+
+            if (iterationInterval > 0) {
+                mUpdateRemainTime += timeElapsed;
+                while (mUpdateRemainTime >= iterationInterval) {
+                    step(iterationInterval);
+                    mUpdateRemainTime -= iterationInterval;
+                }
+            } else {
+                step(timeElapsed);
+            }
+        }
         if (iterationInterval > 0)
         {
             mUpdateRemainTime += timeElapsed;
@@ -1062,6 +1082,18 @@ namespace Ogre {
 
         // Reset update remain time
         mUpdateRemainTime = 0;
+    }
+    //-----------------------------------------------------------------------
+    void ParticleSystem::configureGpuUpdater()
+    {
+        if (mGpuUpdater) return;
+        if (!canSimulateOnGpu()) { mGpuSimulation = false; return; }
+
+        RenderSystem* rs = Root::getSingleton().getRenderSystem();
+        mGpuUpdater = rs->createParticleGpuUpdater(this);   // null on D3D11, GLES, etc.
+        mGpuSimulation = (mGpuUpdater != nullptr);
+        if (mGpuSimulation)
+            mGpuUpdater->setPoolSize(mPoolSize);
     }
     //-----------------------------------------------------------------------
     void ParticleSystem::setRenderer(const String& rendererName)
