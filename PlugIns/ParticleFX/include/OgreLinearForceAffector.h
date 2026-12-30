@@ -82,6 +82,7 @@ namespace Ogre {
         LinearForceAffector(ParticleSystem* psys);
 
         void _affectParticles(ParticleSystem* pSystem, Real timeElapsed) override;
+        bool getGpuData(AffectorGpuData& data) const override;
 
 
         /** Sets the force vector to apply to the particles in a system. */

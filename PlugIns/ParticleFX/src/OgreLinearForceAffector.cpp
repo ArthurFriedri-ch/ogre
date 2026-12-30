@@ -153,7 +153,11 @@ namespace Ogre {
             static_cast<LinearForceAffector*>(target)->setForceApplication(FA_ADD);
         }
     }
-
-
+    //-----------------------------------------------------------------------
+    bool LinearForceAffector::getGpuData(AffectorGpuData& data) const
+    {
+        data.force = Vector4f(mForceVector.x, mForceVector.y, mForceVector.z, mForceApplication == FA_ADD);
+        return true;
+    }
 }
 

@@ -64,6 +64,21 @@ namespace Ogre {
         pParticle->mTimeToLive = pParticle->mTotalTimeToLive = genEmissionTTL();
         
     }
+    //-----------------------------------------------------------------------
+    bool PointEmitter::getGpuData(EmitterGpuData& data) const
+    {
+        // the position is constant, so the direction is as well
+        Vector3 dir = mUseDirPositionRef ? (mPosition - mDirPositionRef).normalisedCopy() : mDirection;
+        Vector3 up = mUseDirPositionRef ? dir.perpendicular() : mUp;
+
+        data.position = Vector4f(mPosition.x, mPosition.y, mPosition.z, 1);
+        data.direction = Vector4f(dir.x, dir.y, dir.z, 1 - std::cos(mAngle.valueRadians()));
+        data.up = Vector4f(up.x, up.y, up.z, 0);
+        data.colourStart = Vector4f(mColourRangeStart.ptr());
+        data.colourEnd = Vector4f(mColourRangeEnd.ptr());
+        data.ttlSpeed = Vector4f(mMinTTL, mMaxTTL, mMinSpeed, mMaxSpeed);
+        return true;
+    }
 }
 
 

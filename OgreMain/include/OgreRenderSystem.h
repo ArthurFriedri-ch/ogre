@@ -1132,11 +1132,10 @@ namespace Ogre
 		virtual bool setDrawBuffer(ColourBufferType colourBuffer) { return false; };
 
         /**
-        * Return nullptr if this backend can't simulate particles on the GPU 
+        * Return nullptr if this backend can't simulate particles on the GPU. Owned by the caller.
         */
         virtual ParticleGpuUpdater* createParticleGpuUpdater(ParticleSystem* sys) { return nullptr; }
 
-        virtual void destroyParticleGpuUpdater(ParticleGpuUpdater* u) { OGRE_DELETE u; }
 
     protected:
 

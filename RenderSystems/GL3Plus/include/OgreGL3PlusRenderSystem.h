@@ -181,6 +181,8 @@ namespace Ogre {
                               float depth = 1.0f, unsigned short stencil = 0) override;
         HardwareOcclusionQuery* createHardwareOcclusionQuery(void) override;
 
+        ParticleGpuUpdater* createParticleGpuUpdater(ParticleSystem* sys) override;
+
         // ----------------------------------
         // GL3PlusRenderSystem specific members
         // ----------------------------------

@@ -51,6 +51,7 @@ namespace Ogre {
         PointEmitter(ParticleSystem* psys);
 
         void _initParticle(Particle* pParticle) override;
+        bool getGpuData(EmitterGpuData& data) const override;
     };
     /** @} */
     /** @} */

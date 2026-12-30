@@ -530,7 +530,13 @@ namespace Ogre {
         */
         bool getEmitting() const;
 
-        void ParticleSystem::configureGpuUpdater();
+        /** Simulate the particles on the GPU, if supported by the RenderSystem and all settings of this system
+
+            Otherwise logs a warning and reverts to the CPU. While enabled, #getNumParticles returns 0.
+        */
+        void setGpuSimulation(bool enable);
+        /// Whether GPU simulation is enabled
+        bool getGpuSimulation() const { return mGpuSimulation; }
 
         /// Override to return specific type flag
         uint32 getTypeFlags(void) const override;
@@ -540,9 +546,9 @@ namespace Ogre {
         bool mBoundsAutoUpdate;
         Real mBoundsUpdateTime;
         Real mUpdateRemainTime;
-        bool                 mGpuSimulation = false;
-        ParticleGpuUpdater*  mGpuUpdater    = nullptr;
-        uint32               mFrameSeed     = 0;
+        bool mGpuSimulation = false;
+        std::unique_ptr<ParticleGpuUpdater> mGpuUpdater;
+        GpuUpdateParams mGpuParams;
 
         /// Name of the resource group to use to load materials
         String mResourceGroupName;
@@ -772,13 +778,12 @@ namespace Ogre {
         */
         void _notifyReorganiseEmittedEmitterData (void);
 
-        /** Gather per-emitter emission counts + GPU params for one step.
-            Returns false-equivalent (empty) if nothing to emit; sets mGpuSimulation=false on unsupported emitters.
-        */
-        std::vector<EmitterGpuData> collectEmissionCounts(Real dt);
-
-        /// Decide at configure time whether the GPU path is usable
+        /// Create mGpuUpdater if requested and possible
+        void configureGpuUpdater();
+        /// Whether the GPU implements everything that is used by this system
         bool canSimulateOnGpu() const;
+        /// GPU counterpart of _expire, _triggerAffectors, _applyMotion and _triggerEmitters
+        void updateOnGpu(Real timeElapsed);
     };
     /** @} */
     /** @} */

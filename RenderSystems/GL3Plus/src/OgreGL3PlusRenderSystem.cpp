@@ -40,6 +40,7 @@ Copyright (c) 2000-2014 Torus Knot Software Ltd
 #include "OgreException.h"
 #include "OgreGLSLExtSupport.h"
 #include "OgreGL3PlusHardwareOcclusionQuery.h"
+#include "OgreGL3PlusParticleGpuUpdater.h"
 #include "OgreGLDepthBufferCommon.h"
 #include "OgreGL3PlusHardwarePixelBuffer.h"
 #include "OgreGLContext.h"
@@ -1780,8 +1781,21 @@ namespace Ogre {
     
     ParticleGpuUpdater* GL3PlusRenderSystem::createParticleGpuUpdater(ParticleSystem* sys)
     {
-        if (!mCapabilities->hasCapability(RSC_COMPUTE_PROGRAM))
+        // reading storage buffers in the vertex shader is optional
+        GLint vertexStorageBlocks = 0;
+        if (hasMinGLVersion(4, 3))
+            OGRE_CHECK_GL_ERROR(glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &vertexStorageBlocks));
+        if (vertexStorageBlocks == 0)
             return nullptr;
-        return OGRE_NEW GL3PlusParticleGpuUpdater(this, sys);
+
+        try
+        {
+            return OGRE_NEW GL3PlusParticleGpuUpdater(this, sys);
+        }
+        catch (const Exception& e)
+        {
+            LogManager::getSingleton().logError(e.getDescription());
+            return nullptr;
+        }
     }
 }

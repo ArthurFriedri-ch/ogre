@@ -181,6 +181,9 @@ namespace Ogre {
     class ParticleAffectorFactory;
     class ParticleEmitter;
     class ParticleEmitterFactory;
+    class ParticleGpuUpdater;
+    struct AffectorGpuData;
+    struct EmitterGpuData;
     class ParticleSystem;
     class ParticleSystemManager;
     class ParticleSystemRenderer;

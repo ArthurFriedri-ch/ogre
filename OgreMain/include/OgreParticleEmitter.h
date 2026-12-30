@@ -402,6 +402,9 @@ namespace Ogre {
         }
 
 
+        /// Describe this emitter in local space for GPU simulation. Returns false, if that is not supported.
+        virtual bool getGpuData(EmitterGpuData& data) const { return false; }
+
         /** Returns the name of the type of emitter. 
 
             This property is useful for determining the type of emitter procedurally so another

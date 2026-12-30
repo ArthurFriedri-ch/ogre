@@ -1,50 +1,52 @@
+// This file is part of the OGRE project.
+// It is subject to the license terms in the LICENSE file found in the top-level directory
+// of this distribution and at https://www.ogre3d.org/licensing.
 #ifndef __OgreParticleGpuUpdater_H__
 #define __OgreParticleGpuUpdater_H__
 
 #include "OgrePrerequisites.h"
+#include "OgreRenderable.h"
 #include "OgreHeaderPrefix.h"
 
 namespace Ogre {
-
-    // For UBO/SSBO. vec4-aligned.
+    /// Emitter state for one step. The vectors are uploaded verbatim, so keep in sync with ParticleGpu.glsl
     struct EmitterGpuData
     {
-        uint32  type;          // enum
-        uint32  count;         // particles to emit this step
-        uint32  pad0, pad1;
-        float   position[4];
-        float   direction[4];
-        float   params[4][4];  // shape-specific
+        Vector4f position;
+        Vector4f direction;   ///< w = 1 - cos(max. deviation angle)
+        Vector4f up;
+        Vector4f colourStart;
+        Vector4f colourEnd;
+        Vector4f ttlSpeed;    ///< min TTL, max TTL, min speed, max speed
+        uint32 count;         ///< particles to emit in this step
+    };
+
+    /// Affector state for one step, see EmitterGpuData
+    struct AffectorGpuData
+    {
+        Vector4f force;       ///< w = 1: add, w = 0: average
     };
 
     struct GpuUpdateParams
     {
-        Real     dt;
-        uint32   seed;
-        uint32   poolSize;
-        std::vector<EmitterGpuData> emitCounts;
+        float dt;
+        std::vector<EmitterGpuData> emitters;
+        std::vector<AffectorGpuData> affectors;
     };
 
-    class _OgreExport ParticleGpuUpdater : public FXAlloc
+    /// Simulates the particles of one ParticleSystem on the GPU and draws them as a Renderable
+    class _OgreExport ParticleGpuUpdater : public Renderable, public FXAlloc
     {
     public:
-        virtual ~ParticleGpuUpdater() {}
+        /// must match ParticleGpu.glsl
+        static const size_t MAX_AFFECTORS = 8;
 
-        /// (Re)allocate buffers; called when the quota changes
+        /// Set the maximum number of particles. Discards the existing ones, if it changes.
         virtual void setPoolSize(size_t poolSize) = 0;
-        /// Run one simulation step (reset, update, emit, finalize)
+        /// Discard all particles
+        virtual void clear() = 0;
+        /// Run one simulation step
         virtual void dispatch(const GpuUpdateParams& params) = 0;
-        /// Bind the particle buffers and indirect args for rendering
-        virtual void bindForRender() = 0;
-    };
-
-    /** Implemented by a render system to create its updater. */
-    class _OgreExport ParticleGpuUpdaterFactory
-    {
-    public:
-        virtual ~ParticleGpuUpdaterFactory() {}
-        virtual ParticleGpuUpdater* create(ParticleSystem* sys) = 0;
-        virtual void destroy(ParticleGpuUpdater* u) = 0;
     };
 }
 

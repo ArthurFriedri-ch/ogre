@@ -110,6 +110,9 @@ namespace Ogre {
         */
         virtual void _affectParticles(ParticleSystem* pSystem, Real timeElapsed) = 0;
 
+        /// Describe this affector for GPU simulation. Returns false, if that is not supported.
+        virtual bool getGpuData(AffectorGpuData& data) const { return false; }
+
         /** Returns the name of the type of affector. 
 
             This property is useful for determining the type of affector procedurally so another

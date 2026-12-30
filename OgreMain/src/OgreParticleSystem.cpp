@@ -35,6 +35,7 @@ THE SOFTWARE.
 #include "OgreParticleAffectorFactory.h"
 #include "OgreParticleSystemRenderer.h"
 #include "OgreControllerManager.h"
+#include "OgreBillboardParticleRenderer.h"
 
 namespace Ogre {
     /** Command object for quota (see ParamCommand).*/
@@ -114,6 +115,20 @@ namespace Ogre {
         String doGet(const void* target) const override;
         void doSet(void* target, const String& val) override;
     };
+    /** Command object for GPU simulation (see ParamCommand).*/
+    class CmdGpuSimulation : public ParamCommand
+    {
+    public:
+        String doGet(const void* target) const override
+        {
+            return StringConverter::toString(
+                static_cast<const ParticleSystem*>((const StringInterface*)target)->getGpuSimulation());
+        }
+        void doSet(void* target, const String& val) override
+        {
+            static_cast<ParticleSystem*>((StringInterface*)target)->setGpuSimulation(StringConverter::parseBool(val));
+        }
+    };
     /// Command objects
     static CmdCull msCullCmd;
     static CmdHeight msHeightCmd;
@@ -126,6 +141,7 @@ namespace Ogre {
     static CmdLocalSpace msLocalSpaceCmd;
     static CmdIterationInterval msIterationIntervalCmd;
     static CmdNonvisibleTimeout msNonvisibleTimeoutCmd;
+    static CmdGpuSimulation msGpuSimulationCmd;
 
     Real ParticleSystem::msDefaultIterationInterval = 0;
     Real ParticleSystem::msDefaultNonvisibleTimeout = 0;
@@ -357,6 +373,7 @@ namespace Ogre {
         mIterationIntervalSet = rhs.mIterationIntervalSet;
         mNonvisibleTimeout = rhs.mNonvisibleTimeout;
         mNonvisibleTimeoutSet = rhs.mNonvisibleTimeoutSet;
+        setGpuSimulation(rhs.mGpuSimulation);
         // last frame visible and time since last visible should be left default
 
         setRenderer(rhs.getRendererName());
@@ -457,64 +474,46 @@ namespace Ogre {
 
         // Init renderer if not done already
         configureRenderer();
+        configureGpuUpdater();
 
         // Initialise emitted emitters list if not done already
         initialiseEmittedEmitters();
 
+        auto step = [this](Real dt)
+        {
+            if (mGpuUpdater)
+            {
+                updateOnGpu(dt);
+                return;
+            }
+
+            // Update existing particles
+            _expire(dt);
+            _triggerAffectors(dt);
+            _applyMotion(dt);
+
+            if(mIsEmitting)
+            {
+                // Emit new particles
+                _triggerEmitters(dt);
+            }
+        };
+
         Real iterationInterval = mIterationIntervalSet ? 
             mIterationInterval : msDefaultIterationInterval;
-        if (mGpuSimulation)   // new path
-        {
-            auto step = [&](Real dt) {
-                GpuUpdateParams p;
-                p.dt = dt;
-                p.seed = mFrameSeed++;
-                p.emitCounts = collectEmissionCounts(dt);   // see below
-                mGpuUpdater->dispatch(p);
-            };
-
-            if (iterationInterval > 0) {
-                mUpdateRemainTime += timeElapsed;
-                while (mUpdateRemainTime >= iterationInterval) {
-                    step(iterationInterval);
-                    mUpdateRemainTime -= iterationInterval;
-                }
-            } else {
-                step(timeElapsed);
-            }
-        }
         if (iterationInterval > 0)
         {
             mUpdateRemainTime += timeElapsed;
 
             while (mUpdateRemainTime >= iterationInterval)
             {
-                // Update existing particles
-                _expire(iterationInterval);
-                _triggerAffectors(iterationInterval);
-                _applyMotion(iterationInterval);
-
-                if(mIsEmitting)
-                {
-                    // Emit new particles
-                    _triggerEmitters(iterationInterval);
-                }
-
+                step(iterationInterval);
                 mUpdateRemainTime -= iterationInterval;
             }
         }
         else
         {
-            // Update existing particles
-            _expire(timeElapsed);
-            _triggerAffectors(timeElapsed);
-            _applyMotion(timeElapsed);
-
-            if(mIsEmitting)
-            {
-                // Emit new particles
-                _triggerEmitters(timeElapsed);
-            }
+            step(timeElapsed);
         }
 
         if (!mBoundsAutoUpdate && mBoundsUpdateTime > 0.0f)
@@ -771,7 +770,16 @@ namespace Ogre {
     //-----------------------------------------------------------------------
     void ParticleSystem::_updateRenderQueue(RenderQueue* queue)
     {
-        if (mRenderer)
+        if (mGpuUpdater)
+        {
+            if (mRenderQueuePrioritySet)
+                queue->addRenderable(mGpuUpdater.get(), mRenderQueueID, mRenderQueuePriority);
+            else if (mRenderQueueIDSet)
+                queue->addRenderable(mGpuUpdater.get(), mRenderQueueID);
+            else
+                queue->addRenderable(mGpuUpdater.get());
+        }
+        else if (mRenderer)
         {
             mRenderer->_updateRenderQueue(queue, mActiveParticles, mCullIndividual);
         }
@@ -780,7 +788,11 @@ namespace Ogre {
     void ParticleSystem::visitRenderables(Renderable::Visitor* visitor, 
         bool debugRenderables)
     {
-        if (mRenderer)
+        if (mGpuUpdater)
+        {
+            visitor->visit(mGpuUpdater.get(), 0, false);
+        }
+        else if (mRenderer)
         {
             mRenderer->_notifyCastShadows(mCastShadows);
             mRenderer->visitRenderables(visitor, debugRenderables);
@@ -850,6 +862,9 @@ namespace Ogre {
                 PT_REAL),
                 &msNonvisibleTimeoutCmd);
 
+            dict->addParameter(ParameterDef("gpu_simulation",
+                "Whether to simulate the particles on the GPU, if supported", PT_BOOL),
+                &msGpuSimulationCmd);
         }
     }
     //-----------------------------------------------------------------------
@@ -858,7 +873,12 @@ namespace Ogre {
         OgreProfile("_updateBounds");
         if (mParentNode && (mBoundsAutoUpdate || mBoundsUpdateTime > 0.0f))
         {
-            if (mActiveParticles.empty())
+            if (mGpuUpdater)
+            {
+                // the positions are only known to the GPU, so never cull
+                mWorldAABB.setInfinite();
+            }
+            else if (mActiveParticles.empty())
             {
                 // No particles, reset to null if auto update bounds
                 if (mBoundsAutoUpdate)
@@ -1082,18 +1102,119 @@ namespace Ogre {
 
         // Reset update remain time
         mUpdateRemainTime = 0;
+
+        if (mGpuUpdater)
+            mGpuUpdater->clear();
+    }
+    //-----------------------------------------------------------------------
+    void ParticleSystem::setGpuSimulation(bool enable)
+    {
+        mGpuSimulation = enable;
+        if (!enable)
+            mGpuUpdater.reset();
+    }
+    //-----------------------------------------------------------------------
+    bool ParticleSystem::canSimulateOnGpu() const
+    {
+        auto renderer = dynamic_cast<BillboardParticleRenderer*>(mRenderer);
+        if (!renderer || renderer->getType() != "billboard" || renderer->isPointRenderingEnabled() || mSorted ||
+            mPoolSize == 0 || mAffectors.size() > ParticleGpuUpdater::MAX_AFFECTORS)
+            return false;
+
+        auto bbs = renderer->getBillboardSet();
+        if (bbs->getBillboardType() != BBT_POINT || bbs->getBillboardOrigin() != BBO_CENTER ||
+            bbs->getUseAccurateFacing() || bbs->getTextureCoords().size() != 1)
+            return false;
+
+        EmitterGpuData emitterData;
+        for (auto e : mEmitters)
+        {
+            if (e->isEmitted() || !e->getEmittedEmitter().empty() || !e->getGpuData(emitterData))
+                return false;
+        }
+
+        AffectorGpuData affectorData;
+        for (auto a : mAffectors)
+        {
+            if (!a->getGpuData(affectorData))
+                return false;
+        }
+
+        // the shading has to be simple enough to be replaced: a single, modulated texture at most
+        if (!mMaterial || mMaterial->getNumTechniques() == 0)
+            return false;
+        for (auto pass : mMaterial->getTechnique(0)->getPasses())
+        {
+            if (pass->isProgrammable() || pass->getLightingEnabled() || pass->getNumTextureUnitStates() > 1 ||
+                pass->getAlphaRejectFunction() != CMPF_ALWAYS_PASS)
+                return false;
+            if (pass->getNumTextureUnitStates() == 1)
+            {
+                auto tu = pass->getTextureUnitState(0);
+                if (!tu->getEffects().empty() || tu->getColourBlendMode().operation != LBX_MODULATE ||
+                    tu->getAlphaBlendMode().operation != LBX_MODULATE)
+                    return false;
+            }
+        }
+        return true;
     }
     //-----------------------------------------------------------------------
     void ParticleSystem::configureGpuUpdater()
     {
-        if (mGpuUpdater) return;
-        if (!canSimulateOnGpu()) { mGpuSimulation = false; return; }
+        if (!mGpuSimulation)
+            return;
 
-        RenderSystem* rs = Root::getSingleton().getRenderSystem();
-        mGpuUpdater = rs->createParticleGpuUpdater(this);   // null on D3D11, GLES, etc.
-        mGpuSimulation = (mGpuUpdater != nullptr);
-        if (mGpuSimulation)
-            mGpuUpdater->setPoolSize(mPoolSize);
+        bool supported = canSimulateOnGpu();
+        if (supported && !mGpuUpdater)
+        {
+            clear(); // drop particles that were simulated on the CPU
+            mGpuUpdater.reset(Root::getSingleton().getRenderSystem()->createParticleGpuUpdater(this));
+        }
+
+        if (!supported || !mGpuUpdater)
+        {
+            LogManager::getSingleton().logWarning("ParticleSystem '" + mName + "' can not be simulated on the GPU");
+            setGpuSimulation(false);
+            return;
+        }
+
+        mGpuUpdater->setPoolSize(mPoolSize);
+    }
+    //-----------------------------------------------------------------------
+    void ParticleSystem::updateOnGpu(Real timeElapsed)
+    {
+        mGpuParams.dt = timeElapsed;
+
+        mGpuParams.affectors.resize(mAffectors.size());
+        for (size_t i = 0; i < mAffectors.size(); i++)
+            mAffectors[i]->getGpuData(mGpuParams.affectors[i]);
+
+        mGpuParams.emitters.clear();
+        for (auto e : mEmitters)
+        {
+            EmitterGpuData data;
+            data.count = mIsEmitting ? e->_getEmissionCount(timeElapsed) : 0;
+            if (data.count == 0)
+                continue;
+
+            e->getGpuData(data);
+            if (!mLocalSpace)
+            {
+                auto toWorldDirection = [this](Vector4f& v)
+                {
+                    auto dir = mParentNode->convertLocalToWorldDirection(Vector3(v[0], v[1], v[2]), false);
+                    v = Vector4f(dir.x, dir.y, dir.z, v[3]);
+                };
+                toWorldDirection(data.direction);
+                toWorldDirection(data.up);
+                auto pos = mParentNode->convertLocalToWorldPosition(
+                    Vector3(data.position[0], data.position[1], data.position[2]));
+                data.position = Vector4f(pos.x, pos.y, pos.z, 1);
+            }
+            mGpuParams.emitters.push_back(data);
+        }
+
+        mGpuUpdater->dispatch(mGpuParams);
     }
     //-----------------------------------------------------------------------
     void ParticleSystem::setRenderer(const String& rendererName)
