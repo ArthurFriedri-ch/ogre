@@ -83,6 +83,7 @@ namespace Ogre {
         ColourFaderAffector(ParticleSystem* psys);
 
         void _affectParticles(ParticleSystem* pSystem, Real timeElapsed) override;
+        bool getGpuData(AffectorGpuData& data) const override;
 
         /** Sets the colour adjustment to be made per second to particles. 
         @param red, green, blue, alpha

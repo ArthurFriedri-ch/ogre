@@ -24,7 +24,8 @@ namespace Ogre {
     /// Affector state for one step, see EmitterGpuData
     struct AffectorGpuData
     {
-        Vector4f force;       ///< w = 1: add, w = 0: average
+        Vector4f force = Vector4f(0, 0, 0, 1); ///< w = 1: add, w = 0: average
+        Vector4f colourChange = Vector4f(0.0f); ///< per second
     };
 
     struct GpuUpdateParams

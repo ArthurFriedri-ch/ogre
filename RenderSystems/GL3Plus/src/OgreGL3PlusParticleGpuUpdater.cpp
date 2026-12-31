@@ -142,7 +142,7 @@ namespace Ogre {
         OGRE_CHECK_GL_ERROR(glUniform1f(0, params.dt));
         OGRE_CHECK_GL_ERROR(glUniform1ui(1, GLuint(params.affectors.size())));
         if (!params.affectors.empty())
-            OGRE_CHECK_GL_ERROR(glUniform4fv(2, GLsizei(params.affectors.size()), params.affectors[0].force.ptr()));
+            OGRE_CHECK_GL_ERROR(glUniform4fv(2, GLsizei(params.affectors.size() * 2), params.affectors[0].force.ptr()));
         dispatchCompute(mPoolSize);
 
         OGRE_CHECK_GL_ERROR(glUseProgram(mPrograms->emit));
@@ -159,10 +159,15 @@ namespace Ogre {
         }
     }
 
-    const MaterialPtr& GL3PlusParticleGpuUpdater::getMaterial(void) const
+    static BillboardSet* getBillboardSet(ParticleSystem* sys)
     {
         // type is ensured by ParticleSystem::canSimulateOnGpu
-        return static_cast<BillboardParticleRenderer*>(mParent->getRenderer())->getBillboardSet()->getMaterial();
+        return static_cast<BillboardParticleRenderer*>(sys->getRenderer())->getBillboardSet();
+    }
+
+    const MaterialPtr& GL3PlusParticleGpuUpdater::getMaterial(void) const
+    {
+        return getBillboardSet(mParent)->getMaterial();
     }
 
     void GL3PlusParticleGpuUpdater::getRenderOperation(RenderOperation& op)
@@ -215,6 +220,7 @@ namespace Ogre {
         OGRE_CHECK_GL_ERROR(glUniform3f(2, up.x, up.y, up.z));
         OGRE_CHECK_GL_ERROR(glUniform1i(3, pass->getVertexColourTracking() != TVC_NONE));
         OGRE_CHECK_GL_ERROR(glUniform1i(4, pass->getNumTextureUnitStates() > 0));
+        OGRE_CHECK_GL_ERROR(glUniform1i(5, getBillboardSet(mParent)->getBillboardType() == BBT_ORIENTED_SELF));
 
         static_cast<GLVertexArrayObject*>(mVertexData.vertexDeclaration)->bind(mRenderSystem);
         bindParticles();

@@ -78,6 +78,12 @@ namespace Ogre {
         }
     }
     //-----------------------------------------------------------------------
+    bool ColourFaderAffector::getGpuData(AffectorGpuData& data) const
+    {
+        data.colourChange = Vector4f(mRedAdj, mGreenAdj, mBlueAdj, mAlphaAdj);
+        return true;
+    }
+    //-----------------------------------------------------------------------
     void ColourFaderAffector::setAdjust(float red, float green, float blue, float alpha)
     {
         mRedAdj = red;

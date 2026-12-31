@@ -1122,7 +1122,8 @@ namespace Ogre {
             return false;
 
         auto bbs = renderer->getBillboardSet();
-        if (bbs->getBillboardType() != BBT_POINT || bbs->getBillboardOrigin() != BBO_CENTER ||
+        auto type = bbs->getBillboardType();
+        if ((type != BBT_POINT && type != BBT_ORIENTED_SELF) || bbs->getBillboardOrigin() != BBO_CENTER ||
             bbs->getUseAccurateFacing() || bbs->getTextureCoords().size() != 1)
             return false;
 
@@ -1185,7 +1186,7 @@ namespace Ogre {
     {
         mGpuParams.dt = timeElapsed;
 
-        mGpuParams.affectors.resize(mAffectors.size());
+        mGpuParams.affectors.assign(mAffectors.size(), AffectorGpuData());
         for (size_t i = 0; i < mAffectors.size(); i++)
             mAffectors[i]->getGpuData(mGpuParams.affectors[i]);
 

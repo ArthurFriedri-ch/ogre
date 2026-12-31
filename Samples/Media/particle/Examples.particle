@@ -52,6 +52,7 @@ particle_system Examples/PurpleFountain
     cull_each       false
     quota           10000
     billboard_type  oriented_self
+    gpu_simulation  true
     
     // Area emitter.
     emitter Point
